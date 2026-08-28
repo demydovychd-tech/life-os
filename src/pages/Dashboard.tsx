@@ -1,89 +1,62 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
-import { useAuth } from '../lib/AuthContext'
 import type { Goal } from '../lib/database.types'
 
 export default function Dashboard() {
-  const { user } = useAuth()
   const [goals, setGoals] = useState<Goal[]>([])
-  const [title, setTitle] = useState('')
   const [loading, setLoading] = useState(true)
 
-  async function loadGoals() {
-    const { data } = await supabase
+  useEffect(() => {
+    supabase
       .from('goals')
       .select('*')
-      .order('created_at', { ascending: false })
-    setGoals((data as Goal[]) ?? [])
-    setLoading(false)
-  }
-
-  useEffect(() => {
-    loadGoals()
+      .then(({ data }) => {
+        setGoals((data as Goal[]) ?? [])
+        setLoading(false)
+      })
   }, [])
 
-  async function addGoal(e: React.FormEvent) {
-    e.preventDefault()
-    if (!title.trim() || !user) return
-    const { error } = await supabase
-      .from('goals')
-      .insert({ title: title.trim(), user_id: user.id })
-    if (!error) {
-      setTitle('')
-      loadGoals()
-    }
-  }
-
-  async function updateProgress(goal: Goal, progress: number) {
-    await supabase.from('goals').update({ progress }).eq('id', goal.id)
-    setGoals((gs) => gs.map((g) => (g.id === goal.id ? { ...g, progress } : g)))
-  }
-
-  async function toggleStatus(goal: Goal) {
-    const status = goal.status === 'done' ? 'active' : 'done'
-    await supabase.from('goals').update({ status }).eq('id', goal.id)
-    setGoals((gs) => gs.map((g) => (g.id === goal.id ? { ...g, status } : g)))
-  }
+  const active = goals.filter((g) => g.status === 'active')
+  const done = goals.filter((g) => g.status === 'done')
+  const avgProgress = active.length
+    ? Math.round(active.reduce((sum, g) => sum + g.progress, 0) / active.length)
+    : 0
 
   if (loading) return <div className="loading">Загрузка…</div>
 
   return (
-    <div className="dashboard">
-      <h2>Цели</h2>
-      <form onSubmit={addGoal} className="goal-form">
-        <input
-          placeholder="Новая цель…"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-        />
-        <button type="submit">Добавить</button>
-      </form>
+    <div className="dashboard-page">
+      <h2>Обзор</h2>
 
-      <div className="goal-list">
-        {goals.length === 0 && <p className="empty">Пока нет целей. Добавь первую.</p>}
-        {goals.map((goal) => (
-          <div key={goal.id} className={`goal-card ${goal.status}`}>
-            <div className="goal-card-header">
-              <span className="goal-title">{goal.title}</span>
-              <button className="status-toggle" onClick={() => toggleStatus(goal)}>
-                {goal.status === 'done' ? '✓ Готово' : 'Отметить готовым'}
-              </button>
-            </div>
-            <div className="progress-row">
-              <input
-                type="range"
-                min={0}
-                max={100}
-                value={goal.progress}
-                onChange={(e) => updateProgress(goal, Number(e.target.value))}
-              />
-              <span>{goal.progress}%</span>
-            </div>
-            <div className="progress-bar">
-              <div className="progress-bar-fill" style={{ width: `${goal.progress}%` }} />
-            </div>
-          </div>
-        ))}
+      <div className="stat-grid">
+        <div className="stat-card">
+          <span className="stat-value">{active.length}</span>
+          <span className="stat-label">Активных целей</span>
+        </div>
+        <div className="stat-card">
+          <span className="stat-value">{done.length}</span>
+          <span className="stat-label">Завершённых</span>
+        </div>
+        <div className="stat-card">
+          <span className="stat-value">{avgProgress}%</span>
+          <span className="stat-label">Средний прогресс</span>
+        </div>
+      </div>
+
+      <div className="dashboard-links">
+        <Link to="/goals" className="dashboard-link-card">
+          <span className="sidebar-icon">⚑</span>
+          <span>Перейти к целям</span>
+        </Link>
+        <Link to="/map" className="dashboard-link-card">
+          <span className="sidebar-icon">✲</span>
+          <span>Открыть Mind Map</span>
+        </Link>
+        <Link to="/planning" className="dashboard-link-card">
+          <span className="sidebar-icon">☷</span>
+          <span>Планирование</span>
+        </Link>
       </div>
     </div>
   )

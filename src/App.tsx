@@ -3,6 +3,8 @@ import { AuthProvider, useAuth } from './lib/AuthContext'
 import Layout from './components/Layout'
 import Login from './pages/Login'
 import Dashboard from './pages/Dashboard'
+import Goals from './pages/Goals'
+import Planning from './pages/Planning'
 import MindMap from './pages/MindMap'
 import './App.css'
 
@@ -31,6 +33,8 @@ function AppRoutes() {
       >
         <Route index element={<Dashboard />} />
         <Route path="map" element={<MindMap />} />
+        <Route path="goals" element={<Goals />} />
+        <Route path="planning" element={<Planning />} />
       </Route>
     </Routes>
   )

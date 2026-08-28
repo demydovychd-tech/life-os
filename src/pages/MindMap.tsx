@@ -131,9 +131,13 @@ export default function MindMap() {
             onPaneClick={() => setSelectedId(null)}
             fitView
           >
-            <Background />
+            <Background color="#2a3348" gap={16} />
             <Controls />
-            <MiniMap />
+            <MiniMap
+              style={{ background: '#151d2e' }}
+              maskColor="rgba(11, 15, 26, 0.7)"
+              nodeColor={(n) => (n.style?.background as string) ?? '#8b7cf6'}
+            />
           </ReactFlow>
         </div>
 
