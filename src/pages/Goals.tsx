@@ -8,6 +8,7 @@ export default function Goals() {
   const [goals, setGoals] = useState<Goal[]>([])
   const [title, setTitle] = useState('')
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
 
   async function loadGoals() {
     const { data } = await supabase
@@ -27,14 +28,22 @@ export default function Goals() {
 
   async function addGoal(e: React.FormEvent) {
     e.preventDefault()
-    if (!title.trim() || !user) return
-    const { error } = await supabase
+    setError(null)
+    if (!title.trim()) return
+    if (!user) {
+      setError('Сессия не активна — перезайди в приложение.')
+      return
+    }
+    const { error: insertError } = await supabase
       .from('goals')
       .insert({ title: title.trim(), user_id: user.id })
-    if (!error) {
-      setTitle('')
-      loadGoals()
+    if (insertError) {
+      console.error('addGoal failed:', insertError)
+      setError(insertError.message)
+      return
     }
+    setTitle('')
+    loadGoals()
   }
 
   async function updateProgress(goal: Goal, progress: number) {
@@ -61,6 +70,7 @@ export default function Goals() {
         />
         <button type="submit">Добавить</button>
       </form>
+      {error && <p className="error">{error}</p>}
 
       <div className="goal-list">
         {goals.length === 0 && <p className="empty">Пока нет целей. Добавь первую.</p>}

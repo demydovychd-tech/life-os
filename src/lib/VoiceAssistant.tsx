@@ -10,7 +10,8 @@ type SpeechRecognitionLike = {
   stop: () => void
   onresult: ((e: { results: { [i: number]: { [j: number]: { transcript: string } } }; length: number }) => void) | null
   onend: (() => void) | null
-  onerror: (() => void) | null
+  onerror: ((e: { error?: string }) => void) | null
+  onstart: (() => void) | null
 }
 
 function getSpeechRecognition(): SpeechRecognitionLike | null {
@@ -38,7 +39,10 @@ export default function VoiceAssistant() {
   async function runAction(action: { type: string; args: Record<string, unknown> }) {
     const { data: sessionData } = await supabase.auth.getSession()
     const userId = sessionData.session?.user.id
-    if (!userId) return
+    if (!userId) {
+      setStatus('Сессия не активна — перезайди в приложение')
+      return
+    }
 
     switch (action.type) {
       case 'create_goal': {
@@ -85,13 +89,19 @@ export default function VoiceAssistant() {
         break
       }
       case 'create_map_node': {
-        await supabase.from('map_nodes').insert({
+        const { error } = await supabase.from('map_nodes').insert({
           label: action.args.label,
           user_id: userId,
           pos_x: 100 + Math.random() * 400,
           pos_y: 100 + Math.random() * 300,
         })
+        if (error) {
+          console.error('create_map_node failed:', error)
+          setStatus(`Ошибка: ${error.message}`)
+          break
+        }
         setStatus(`Добавил узел «${action.args.label}» на карту`)
+        window.dispatchEvent(new CustomEvent('life-os:data-changed'))
         navigate('/map')
         break
       }
@@ -134,16 +144,36 @@ export default function VoiceAssistant() {
     recognition.lang = 'ru-RU'
     recognition.interimResults = false
     recognition.continuous = false
+    recognition.onstart = () => {
+      setListening(true)
+      setStatus('Слушаю…')
+    }
     recognition.onresult = (e) => {
       const transcript = e.results[e.length - 1]?.[0]?.transcript
-      if (transcript) handleTranscript(transcript)
+      if (transcript) {
+        setStatus(`Услышал: «${transcript}»`)
+        handleTranscript(transcript)
+      } else {
+        setStatus('Не разобрал речь, попробуй ещё раз')
+      }
     }
     recognition.onend = () => setListening(false)
-    recognition.onerror = () => setListening(false)
+    recognition.onerror = (e) => {
+      console.error('SpeechRecognition error:', e)
+      setListening(false)
+      const reason =
+        e.error === 'not-allowed' || e.error === 'permission-denied'
+          ? 'Нет доступа к микрофону — разреши его в настройках браузера'
+          : `Ошибка распознавания речи: ${e.error ?? 'неизвестно'}`
+      setStatus(reason)
+    }
     recognitionRef.current = recognition
-    recognition.start()
-    setListening(true)
-    setStatus(null)
+    try {
+      recognition.start()
+    } catch (err) {
+      console.error('recognition.start() failed:', err)
+      setStatus('Не удалось запустить микрофон')
+    }
   }
 
   return (
