@@ -6,6 +6,7 @@ import Dashboard from './pages/Dashboard'
 import Goals from './pages/Goals'
 import Planning from './pages/Planning'
 import MindMap from './pages/MindMap'
+import Diagnostics from './pages/Diagnostics'
 import './App.css'
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
@@ -35,6 +36,7 @@ function AppRoutes() {
         <Route path="map" element={<MindMap />} />
         <Route path="goals" element={<Goals />} />
         <Route path="planning" element={<Planning />} />
+        <Route path="diagnostics" element={<Diagnostics />} />
       </Route>
     </Routes>
   )

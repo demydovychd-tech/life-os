@@ -7,6 +7,7 @@ const NAV_ITEMS = [
   { to: '/map', label: 'Mind Map', icon: '✲' },
   { to: '/goals', label: 'Цели', icon: '⚑' },
   { to: '/planning', label: 'Планирование', icon: '☷' },
+  { to: '/diagnostics', label: 'Диагностика', icon: '⚙' },
 ]
 
 export default function Layout() {
