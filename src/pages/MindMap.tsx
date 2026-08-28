@@ -39,12 +39,19 @@ export default function MindMap() {
   const [rawNodes, setRawNodes] = useState<MapNode[]>([])
   const [goals, setGoals] = useState<Goal[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [newLabel, setNewLabel] = useState('')
+  const [addingNode, setAddingNode] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   async function load() {
-    const [{ data: nodeData }, { data: goalData }] = await Promise.all([
+    const [{ data: nodeData, error: nodesError }, { data: goalData, error: goalsError }] = await Promise.all([
       supabase.from('map_nodes').select('*'),
       supabase.from('goals').select('*'),
     ])
+    if (nodesError || goalsError) {
+      console.error('MindMap load failed:', nodesError, goalsError)
+      setError((nodesError ?? goalsError)!.message)
+    }
     const list = (nodeData as MapNode[]) ?? []
     setRawNodes(list)
     setGoals((goalData as Goal[]) ?? [])
@@ -76,37 +83,61 @@ export default function MindMap() {
     [setEdges]
   )
 
-  async function addNode() {
-    if (!user) return
-    const label = window.prompt('Название узла:')
+  async function submitNewNode(e: React.FormEvent) {
+    e.preventDefault()
+    setError(null)
+    const label = newLabel.trim()
     if (!label) return
-    const { data, error } = await supabase
+    if (!user) {
+      setError('Сессия не активна — перезайди в приложение.')
+      return
+    }
+    const { data, error: insertError } = await supabase
       .from('map_nodes')
       .insert({ label, user_id: user.id, pos_x: 100 + Math.random() * 400, pos_y: 100 + Math.random() * 300 })
       .select()
       .single()
-    if (!error && data) {
-      const n = data as MapNode
-      setRawNodes((rs) => [...rs, n])
-      setNodes((ns) => [...ns, toFlowNode(n)])
+    if (insertError) {
+      console.error('addNode failed:', insertError)
+      setError(insertError.message)
+      return
     }
+    const n = data as MapNode
+    setRawNodes((rs) => [...rs, n])
+    setNodes((ns) => [...ns, toFlowNode(n)])
+    setNewLabel('')
+    setAddingNode(false)
   }
 
   async function onNodeDragStop(_: unknown, node: Node) {
-    await supabase
+    const { error: updateError } = await supabase
       .from('map_nodes')
       .update({ pos_x: node.position.x, pos_y: node.position.y })
       .eq('id', node.id)
+    if (updateError) {
+      console.error('drag save failed:', updateError)
+      setError(updateError.message)
+    }
   }
 
   async function setColor(nodeId: string, color: string) {
-    await supabase.from('map_nodes').update({ color }).eq('id', nodeId)
+    const { error: updateError } = await supabase.from('map_nodes').update({ color }).eq('id', nodeId)
+    if (updateError) {
+      console.error('setColor failed:', updateError)
+      setError(updateError.message)
+      return
+    }
     setRawNodes((rs) => rs.map((r) => (r.id === nodeId ? { ...r, color } : r)))
     setNodes((ns) => ns.map((n) => (n.id === nodeId ? toFlowNode({ ...rawNodes.find((r) => r.id === nodeId)!, color }) : n)))
   }
 
   async function setGoalLink(nodeId: string, goalId: string | null) {
-    await supabase.from('map_nodes').update({ goal_id: goalId }).eq('id', nodeId)
+    const { error: updateError } = await supabase.from('map_nodes').update({ goal_id: goalId }).eq('id', nodeId)
+    if (updateError) {
+      console.error('setGoalLink failed:', updateError)
+      setError(updateError.message)
+      return
+    }
     setRawNodes((rs) => rs.map((r) => (r.id === nodeId ? { ...r, goal_id: goalId } : r)))
   }
 
@@ -116,8 +147,31 @@ export default function MindMap() {
   return (
     <div className="mindmap-page">
       <div className="mindmap-toolbar">
-        <button onClick={addNode}>+ Добавить узел</button>
+        {addingNode ? (
+          <form onSubmit={submitNewNode} className="goal-form">
+            <input
+              autoFocus
+              placeholder="Название узла…"
+              value={newLabel}
+              onChange={(e) => setNewLabel(e.target.value)}
+            />
+            <button type="submit">Добавить</button>
+            <button
+              type="button"
+              className="status-toggle"
+              onClick={() => {
+                setAddingNode(false)
+                setNewLabel('')
+              }}
+            >
+              Отмена
+            </button>
+          </form>
+        ) : (
+          <button onClick={() => setAddingNode(true)}>+ Добавить узел</button>
+        )}
       </div>
+      {error && <p className="error">{error}</p>}
       <div className="mindmap-body">
         <div className="mindmap-canvas">
           <ReactFlow
