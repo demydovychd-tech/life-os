@@ -1,5 +1,6 @@
 import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../lib/AuthContext'
+import VoiceAssistant from '../lib/VoiceAssistant'
 
 const NAV_ITEMS = [
   { to: '/', label: 'Dashboard', icon: '⌂', end: true },
@@ -41,6 +42,8 @@ export default function Layout() {
       <main className="app-content">
         <Outlet />
       </main>
+
+      <VoiceAssistant />
     </div>
   )
 }
