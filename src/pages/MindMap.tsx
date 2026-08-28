@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import ReactFlow, {
   Background,
   Controls,
@@ -12,7 +12,9 @@ import ReactFlow, {
 import 'reactflow/dist/style.css'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
-import type { MapNode } from '../lib/database.types'
+import type { Goal, MapNode } from '../lib/database.types'
+
+const PALETTE = ['#8b7cf6', '#6ee7c8', '#f6b26b', '#f47c7c', '#5b9cf6', '#8b95ab']
 
 function toFlowNode(n: MapNode): Node {
   return {
@@ -20,6 +22,13 @@ function toFlowNode(n: MapNode): Node {
     position: { x: n.pos_x, y: n.pos_y },
     data: { label: n.label },
     type: n.parent_id ? undefined : 'input',
+    style: {
+      background: n.color,
+      color: '#0b0f1a',
+      fontWeight: 600,
+      border: 'none',
+      borderRadius: 10,
+    },
   }
 }
 
@@ -27,10 +36,18 @@ export default function MindMap() {
   const { user } = useAuth()
   const [nodes, setNodes, onNodesChange] = useNodesState([])
   const [edges, setEdges, onEdgesChange] = useEdgesState([])
+  const [rawNodes, setRawNodes] = useState<MapNode[]>([])
+  const [goals, setGoals] = useState<Goal[]>([])
+  const [selectedId, setSelectedId] = useState<string | null>(null)
 
   async function load() {
-    const { data } = await supabase.from('map_nodes').select('*')
-    const list = (data as MapNode[]) ?? []
+    const [{ data: nodeData }, { data: goalData }] = await Promise.all([
+      supabase.from('map_nodes').select('*'),
+      supabase.from('goals').select('*'),
+    ])
+    const list = (nodeData as MapNode[]) ?? []
+    setRawNodes(list)
+    setGoals((goalData as Goal[]) ?? [])
     setNodes(list.map(toFlowNode))
     setEdges(
       list
@@ -51,6 +68,9 @@ export default function MindMap() {
           .from('map_nodes')
           .update({ parent_id: connection.source })
           .eq('id', connection.target)
+        setRawNodes((rs) =>
+          rs.map((r) => (r.id === connection.target ? { ...r, parent_id: connection.source } : r))
+        )
       }
     },
     [setEdges]
@@ -67,6 +87,7 @@ export default function MindMap() {
       .single()
     if (!error && data) {
       const n = data as MapNode
+      setRawNodes((rs) => [...rs, n])
       setNodes((ns) => [...ns, toFlowNode(n)])
     }
   }
@@ -78,25 +99,83 @@ export default function MindMap() {
       .eq('id', node.id)
   }
 
+  async function setColor(nodeId: string, color: string) {
+    await supabase.from('map_nodes').update({ color }).eq('id', nodeId)
+    setRawNodes((rs) => rs.map((r) => (r.id === nodeId ? { ...r, color } : r)))
+    setNodes((ns) => ns.map((n) => (n.id === nodeId ? toFlowNode({ ...rawNodes.find((r) => r.id === nodeId)!, color }) : n)))
+  }
+
+  async function setGoalLink(nodeId: string, goalId: string | null) {
+    await supabase.from('map_nodes').update({ goal_id: goalId }).eq('id', nodeId)
+    setRawNodes((rs) => rs.map((r) => (r.id === nodeId ? { ...r, goal_id: goalId } : r)))
+  }
+
+  const selectedNode = rawNodes.find((n) => n.id === selectedId) ?? null
+  const linkedGoal = selectedNode?.goal_id ? goals.find((g) => g.id === selectedNode.goal_id) ?? null : null
+
   return (
     <div className="mindmap-page">
       <div className="mindmap-toolbar">
         <button onClick={addNode}>+ Добавить узел</button>
       </div>
-      <div className="mindmap-canvas">
-        <ReactFlow
-          nodes={nodes}
-          edges={edges}
-          onNodesChange={onNodesChange}
-          onEdgesChange={onEdgesChange}
-          onConnect={onConnect}
-          onNodeDragStop={onNodeDragStop}
-          fitView
-        >
-          <Background />
-          <Controls />
-          <MiniMap />
-        </ReactFlow>
+      <div className="mindmap-body">
+        <div className="mindmap-canvas">
+          <ReactFlow
+            nodes={nodes}
+            edges={edges}
+            onNodesChange={onNodesChange}
+            onEdgesChange={onEdgesChange}
+            onConnect={onConnect}
+            onNodeDragStop={onNodeDragStop}
+            onNodeClick={(_, node) => setSelectedId(node.id)}
+            onPaneClick={() => setSelectedId(null)}
+            fitView
+          >
+            <Background />
+            <Controls />
+            <MiniMap />
+          </ReactFlow>
+        </div>
+
+        {selectedNode && (
+          <div className="node-panel">
+            <div className="node-panel-title">{selectedNode.label}</div>
+
+            <div className="node-panel-label">Цвет</div>
+            <div className="color-swatches">
+              {PALETTE.map((c) => (
+                <button
+                  key={c}
+                  className={`swatch ${selectedNode.color === c ? 'active' : ''}`}
+                  style={{ background: c }}
+                  onClick={() => setColor(selectedNode.id, c)}
+                />
+              ))}
+            </div>
+
+            <div className="node-panel-label">Связанная цель</div>
+            <select
+              value={selectedNode.goal_id ?? ''}
+              onChange={(e) => setGoalLink(selectedNode.id, e.target.value || null)}
+            >
+              <option value="">Без цели</option>
+              {goals.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.title}
+                </option>
+              ))}
+            </select>
+
+            {linkedGoal && (
+              <div className="node-goal-progress">
+                <div className="progress-bar">
+                  <div className="progress-bar-fill" style={{ width: `${linkedGoal.progress}%` }} />
+                </div>
+                <span>{linkedGoal.progress}%</span>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   )

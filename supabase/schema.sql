@@ -27,6 +27,7 @@ create table if not exists map_nodes (
   user_id uuid not null references auth.users(id) on delete cascade,
   goal_id uuid references goals(id) on delete set null,
   label text not null,
+  color text not null default '#8b7cf6',
   pos_x double precision not null default 0,
   pos_y double precision not null default 0,
   parent_id uuid references map_nodes(id) on delete cascade,
