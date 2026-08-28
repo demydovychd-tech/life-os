@@ -20,6 +20,9 @@ export default function Goals() {
 
   useEffect(() => {
     loadGoals()
+    const handler = () => loadGoals()
+    window.addEventListener('life-os:data-changed', handler)
+    return () => window.removeEventListener('life-os:data-changed', handler)
   }, [])
 
   async function addGoal(e: React.FormEvent) {

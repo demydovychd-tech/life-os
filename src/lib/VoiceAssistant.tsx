@@ -42,8 +42,16 @@ export default function VoiceAssistant() {
 
     switch (action.type) {
       case 'create_goal': {
-        await supabase.from('goals').insert({ title: action.args.title, user_id: userId })
+        const { error } = await supabase
+          .from('goals')
+          .insert({ title: action.args.title, user_id: userId })
+        if (error) {
+          console.error('create_goal failed:', error)
+          setStatus(`Ошибка: ${error.message}`)
+          break
+        }
         setStatus(`Создал цель «${action.args.title}»`)
+        window.dispatchEvent(new CustomEvent('life-os:data-changed'))
         break
       }
       case 'set_goal_progress': {
@@ -55,6 +63,7 @@ export default function VoiceAssistant() {
         if (matches?.[0]) {
           await supabase.from('goals').update({ progress: action.args.progress }).eq('id', matches[0].id)
           setStatus(`Обновил прогресс «${matches[0].title}» до ${action.args.progress}%`)
+          window.dispatchEvent(new CustomEvent('life-os:data-changed'))
         } else {
           setStatus(`Не нашёл цель «${action.args.goal_title}»`)
         }
@@ -69,6 +78,7 @@ export default function VoiceAssistant() {
         if (matches?.[0]) {
           await supabase.from('goals').update({ status: 'done' }).eq('id', matches[0].id)
           setStatus(`Отметил «${matches[0].title}» как выполненную`)
+          window.dispatchEvent(new CustomEvent('life-os:data-changed'))
         } else {
           setStatus(`Не нашёл цель «${action.args.goal_title}»`)
         }
@@ -104,7 +114,8 @@ export default function VoiceAssistant() {
     setStatus('Обрабатываю…')
     const { data, error } = await supabase.functions.invoke('voice-command', { body: { text } })
     if (error || !data?.action) {
-      setStatus('Не удалось обработать команду')
+      console.error('voice-command failed:', error, data)
+      setStatus(`Не удалось обработать команду: ${error?.message ?? data?.error ?? 'неизвестная ошибка'}`)
       return
     }
     await runAction(data.action)
